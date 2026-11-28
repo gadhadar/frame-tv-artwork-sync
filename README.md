@@ -56,6 +56,7 @@ All settings are environment variables. The supplied compose file and
 | `SLIDESHOW_TYPE` | `shuffle` or `sequential` | `shuffle` |
 | `BRIGHTNESS` | Fixed Art Mode brightness | unset |
 | `REMOVE_UNKNOWN_IMAGES` | Remove TV artwork not in the local folder | `false` |
+| `KEEP_LAST_RUNS` | Show only artwork from the newest N upload runs on the TVs; files stay in the folder (`0` = off) | `0` |
 | `AUTO_ON_TIME` | Daily power-on time (`HH:MM`) | unset |
 | `AUTO_OFF_TIME` | Daily Art Mode power-off time (`HH:MM`) | unset |
 | `LOCATION_TIMEZONE` | Time zone for schedules and solar brightness | `UTC` |

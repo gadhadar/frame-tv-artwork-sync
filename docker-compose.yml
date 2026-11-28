@@ -35,6 +35,11 @@ services:
       # When false, preserves any existing images already on the TV
       REMOVE_UNKNOWN_IMAGES: "false"
 
+      # Retention: show only artwork from the newest N upload runs (0 = off).
+      # A run is a sync that finds new files in the folder. Older files stay in
+      # the folder; they are only removed from the TVs.
+      # KEEP_LAST_RUNS: "3"
+
       # Optional: Client name shown in the TV's authorized devices list
       # CLIENT_NAME: "FrameTVArtworkSync"
 

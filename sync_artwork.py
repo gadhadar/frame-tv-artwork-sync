@@ -155,6 +155,11 @@ BRIGHTNESS_MAX = int(os.getenv('BRIGHTNESS_MAX', '10'))
 # Optional cleanup setting
 REMOVE_UNKNOWN_IMAGES = os.getenv('REMOVE_UNKNOWN_IMAGES', '').lower() in ('true', '1', 'yes')
 
+# Keep only artwork from the newest N upload runs on the TVs (0 = disabled).
+# A run is a sync that finds new files in the artwork folder. Older files stay
+# in the folder untouched; they are just no longer shown on the TVs.
+KEEP_LAST_RUNS = int(os.getenv('KEEP_LAST_RUNS', '0') or 0)
+
 # Client name sent to the TV during WebSocket handshake
 CLIENT_NAME = os.getenv('CLIENT_NAME', 'FrameTVArtworkSync')
 
@@ -386,6 +391,52 @@ def sanitize_filename(filename: str) -> str:
     # Collapse multiple spaces
     stem = re.sub(r' +', ' ', stem).strip()
     return f"{stem}{ext}" if stem else f"image{ext}"
+
+
+def apply_run_limit(local_images: Set[str]) -> Set[str]:
+    """Return only the images from the newest KEEP_LAST_RUNS runs.
+
+    Run history lives in TOKEN_DIR/run_history.json as a list of
+    {"time", "files"}. Files never seen before form a new run. Nothing is ever
+    deleted from the artwork folder: images from older runs are simply left out
+    of the returned set, so the normal sync removes them from the TVs.
+    """
+    if KEEP_LAST_RUNS <= 0 or not local_images:
+        return local_images
+
+    history_file = Path(TOKEN_DIR) / 'run_history.json'
+    history = []
+    try:
+        if history_file.exists():
+            with open(history_file, 'r') as f:
+                history = json.load(f)
+    except Exception as e:
+        logger.warning(f"Could not read run history, not limiting runs this cycle: {e}")
+        return local_images
+
+    # Forget files that no longer exist locally, then drop empty runs
+    for run in history:
+        run['files'] = [f for f in run['files'] if f in local_images]
+    history = [run for run in history if run['files']]
+
+    known = {f for run in history for f in run['files']}
+    new_files = sorted(local_images - known)
+    if new_files:
+        history.append({'time': datetime.datetime.now().isoformat(timespec='seconds'), 'files': new_files})
+        logger.info(f"Recorded new run with {len(new_files)} image(s)")
+
+    if not DRY_RUN:
+        try:
+            history_file.parent.mkdir(parents=True, exist_ok=True)
+            with open(history_file, 'w') as f:
+                json.dump(history, f, indent=2)
+        except Exception as e:
+            logger.warning(f"Could not save run history: {e}")
+
+    kept = {f for run in history[-KEEP_LAST_RUNS:] for f in run['files']}
+    if len(kept) != len(local_images):
+        logger.info(f"Run limit: keeping {len(kept)} of {len(local_images)} images (last {KEEP_LAST_RUNS} runs)")
+    return kept
 
 
 class TVArtworkSync:
@@ -1685,7 +1736,7 @@ async def sync_all_tvs() -> None:
         await wait_until_next_sync([])
         return
 
-    local_images = await tvs_in_art_mode[0].get_local_images()
+    local_images = apply_run_limit(await tvs_in_art_mode[0].get_local_images())
     await asyncio.gather(*[tv.sync(local_images) for tv in tvs_in_art_mode])
 
     await wait_until_next_sync(tvs_in_art_mode)
