@@ -160,6 +160,11 @@ REMOVE_UNKNOWN_IMAGES = os.getenv('REMOVE_UNKNOWN_IMAGES', '').lower() in ('true
 # in the folder untouched; they are just no longer shown on the TVs.
 KEEP_LAST_RUNS = int(os.getenv('KEEP_LAST_RUNS', '0') or 0)
 
+# Keep only the newest N images on the TVs (0 = disabled). Newest is decided by
+# run order, then file modification time within a run. Can be combined with
+# KEEP_LAST_RUNS. Older files stay in the artwork folder untouched.
+KEEP_LAST_IMAGES = int(os.getenv('KEEP_LAST_IMAGES', '0') or 0)
+
 # Client name sent to the TV during WebSocket handshake
 CLIENT_NAME = os.getenv('CLIENT_NAME', 'FrameTVArtworkSync')
 
@@ -401,7 +406,7 @@ def apply_run_limit(local_images: Set[str]) -> Set[str]:
     deleted from the artwork folder: images from older runs are simply left out
     of the returned set, so the normal sync removes them from the TVs.
     """
-    if KEEP_LAST_RUNS <= 0 or not local_images:
+    if (KEEP_LAST_RUNS <= 0 and KEEP_LAST_IMAGES <= 0) or not local_images:
         return local_images
 
     history_file = Path(TOKEN_DIR) / 'run_history.json'
@@ -420,7 +425,13 @@ def apply_run_limit(local_images: Set[str]) -> Set[str]:
     history = [run for run in history if run['files']]
 
     known = {f for run in history for f in run['files']}
-    new_files = sorted(local_images - known)
+    def _mtime(name: str) -> float:
+        try:
+            return (Path(ARTWORK_DIR) / name).stat().st_mtime
+        except OSError:
+            return 0.0
+
+    new_files = sorted(local_images - known, key=lambda n: (_mtime(n), n))
     if new_files:
         history.append({'time': datetime.datetime.now().isoformat(timespec='seconds'), 'files': new_files})
         logger.info(f"Recorded new run with {len(new_files)} image(s)")
@@ -433,9 +444,14 @@ def apply_run_limit(local_images: Set[str]) -> Set[str]:
         except Exception as e:
             logger.warning(f"Could not save run history: {e}")
 
-    kept = {f for run in history[-KEEP_LAST_RUNS:] for f in run['files']}
+    runs = history[-KEEP_LAST_RUNS:] if KEEP_LAST_RUNS > 0 else history
+    ordered = [f for run in runs for f in run['files']]
+    if KEEP_LAST_IMAGES > 0:
+        ordered = ordered[-KEEP_LAST_IMAGES:]
+    kept = set(ordered)
     if len(kept) != len(local_images):
-        logger.info(f"Run limit: keeping {len(kept)} of {len(local_images)} images (last {KEEP_LAST_RUNS} runs)")
+        logger.info(f"Retention: keeping {len(kept)} of {len(local_images)} images "
+                    f"(KEEP_LAST_RUNS={KEEP_LAST_RUNS}, KEEP_LAST_IMAGES={KEEP_LAST_IMAGES})")
     return kept
 
 

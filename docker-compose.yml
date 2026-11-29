@@ -39,6 +39,7 @@ services:
       # A run is a sync that finds new files in the folder. Older files stay in
       # the folder; they are only removed from the TVs.
       # KEEP_LAST_RUNS: "3"
+      # KEEP_LAST_IMAGES: "50"  # alternatively/additionally cap by image count
 
       # Optional: Client name shown in the TV's authorized devices list
       # CLIENT_NAME: "FrameTVArtworkSync"

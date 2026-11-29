@@ -35,3 +35,19 @@ class RunLimitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImageLimitTests(unittest.TestCase):
+    def test_caps_to_newest_images_across_runs(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(sync_artwork, "TOKEN_DIR", tmp), \
+                patch.object(sync_artwork, "ARTWORK_DIR", tmp), \
+                patch.object(sync_artwork, "KEEP_LAST_RUNS", 0), \
+                patch.object(sync_artwork, "KEEP_LAST_IMAGES", 3):
+            local = set()
+            kept = None
+            for i in range(1, 4):
+                for j in (1, 2):
+                    local.add(f"r{i}_{j}.jpg")
+                kept = sync_artwork.apply_run_limit(set(local))
+            self.assertEqual(kept, {"r2_2.jpg", "r3_1.jpg", "r3_2.jpg"})
